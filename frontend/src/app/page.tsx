@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 
 type Meeting = {
   meeting_id: number;
@@ -12,6 +13,9 @@ type Meeting = {
 };
 
 export default function Home() {
+  const router = useRouter();
+
+  const [authChecked, setAuthChecked] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [activeSource, setActiveSource] = useState("Local Device");
   const [message, setMessage] = useState("");
@@ -23,20 +27,35 @@ export default function Home() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+  const API_URL =
+    process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
-  // Format file size
+  // Check whether the user is logged in.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const token = localStorage.getItem("access_token");
+
+      if (!token) {
+        router.replace("/login");
+      } else {
+        setAuthChecked(true);
+      }
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, [router]);
+
+  // Format file size.
   const formatSize = (bytes: number) => {
     return (bytes / (1024 * 1024)).toFixed(2) + " MB";
   };
 
-  // Get meeting history from backend
+  // Get meeting history from backend.
   const fetchMeetings = useCallback(async () => {
     const token = localStorage.getItem("access_token");
 
     if (!token) {
-      setHistoryError("Please login to view meeting history.");
-      setHistoryLoading(false);
+      router.replace("/login");
       return;
     }
 
@@ -50,6 +69,12 @@ export default function Home() {
           Authorization: `Bearer ${token}`,
         },
       });
+
+      if (response.status === 401) {
+        localStorage.removeItem("access_token");
+        router.replace("/login");
+        return;
+      }
 
       const data = await response.json();
 
@@ -69,19 +94,20 @@ export default function Home() {
     } finally {
       setHistoryLoading(false);
     }
-  }, []);
+  }, [API_URL, router]);
 
-  // Load meeting history when dashboard opens.
-  // setTimeout defers the state updates until after the effect runs.
+  // Load meeting history after authentication.
   useEffect(() => {
+    if (!authChecked) return;
+
     const timer = window.setTimeout(() => {
       void fetchMeetings();
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [fetchMeetings]);
+  }, [authChecked, fetchMeetings]);
 
-  // Select upload source
+  // Select upload source.
   const selectSource = (source: string) => {
     setActiveSource(source);
     setSelectedFile(null);
@@ -98,7 +124,7 @@ export default function Home() {
     }
   };
 
-  // Validate selected audio file
+  // Validate selected audio file.
   const handleFile = (file?: File) => {
     if (!file) return;
 
@@ -124,7 +150,7 @@ export default function Home() {
     setMessage("Audio file selected successfully.");
   };
 
-  // Upload audio to FastAPI backend
+  // Upload audio to FastAPI backend.
   const uploadAudio = async () => {
     if (!selectedFile) {
       setMessage("Please select an audio file first.");
@@ -134,7 +160,7 @@ export default function Home() {
     const token = localStorage.getItem("access_token");
 
     if (!token) {
-      setMessage("Please login before uploading audio.");
+      router.replace("/login");
       return;
     }
 
@@ -157,6 +183,12 @@ export default function Home() {
         body: formData,
       });
 
+      if (response.status === 401) {
+        localStorage.removeItem("access_token");
+        router.replace("/login");
+        return;
+      }
+
       const data = await response.json();
 
       if (!response.ok) {
@@ -173,7 +205,6 @@ export default function Home() {
         fileInputRef.current.value = "";
       }
 
-      // Refresh meeting history after successful upload
       await fetchMeetings();
     } catch (error) {
       setMessage(
@@ -185,6 +216,26 @@ export default function Home() {
       setUploading(false);
     }
   };
+
+  // Logout.
+  const handleLogout = () => {
+    localStorage.removeItem("access_token");
+    router.replace("/login");
+  };
+
+  // Show loading screen while checking login.
+  if (!authChecked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#0b1020] text-white">
+        <div className="text-center">
+          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-blue-500 border-t-transparent" />
+          <p className="text-sm text-gray-300">
+            Checking login...
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#0b1020] text-white md:flex">
@@ -199,7 +250,9 @@ export default function Home() {
 
           <div>
             <h1 className="text-lg font-bold">Meeting Audio AI</h1>
-            <p className="text-xs text-gray-400">Smart Meeting Assistant</p>
+            <p className="text-xs text-gray-400">
+              Smart Meeting Assistant
+            </p>
           </div>
         </div>
 
@@ -235,6 +288,20 @@ export default function Home() {
           >
             ▤ Reports
           </a>
+
+          <a
+            href="/profile"
+            className="block rounded-xl px-4 py-3 text-sm text-gray-300 hover:bg-white/5"
+          >
+            👤 My Profile
+          </a>
+
+          <button
+            onClick={handleLogout}
+            className="w-full rounded-xl px-4 py-3 text-left text-sm text-red-400 hover:bg-red-500/10"
+          >
+            ↪ Logout
+          </button>
         </nav>
 
         <div className="mt-10 rounded-xl border border-blue-500/20 bg-blue-500/10 p-4">
