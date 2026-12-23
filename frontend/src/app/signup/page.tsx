@@ -41,7 +41,7 @@ export default function SignupPage() {
 
     try {
       const response = await fetch(
-        "http://127.0.0.1:8000/api/auth/register",
+        `${process.env.NEXT_PUBLIC_API_URL}/api/auth/register`,
         {
           method: "POST",
           headers: {

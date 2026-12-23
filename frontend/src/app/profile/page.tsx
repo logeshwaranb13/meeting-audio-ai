@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
-const API = "http://127.0.0.1:8000";
+const API =
+  process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
 type Profile = {
   id: number;
@@ -27,10 +28,10 @@ export default function ProfilePage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  const getToken = () =>
-    typeof window !== "undefined"
-      ? localStorage.getItem("access_token")
-      : null;
+  const getToken = () => {
+    if (typeof window === "undefined") return null;
+    return localStorage.getItem("access_token");
+  };
 
   const loadProfile = useCallback(async () => {
     const savedToken = getToken();
@@ -49,6 +50,11 @@ export default function ProfilePage() {
       });
 
       if (!response.ok) {
+        if (response.status === 401) {
+          localStorage.removeItem("access_token");
+          router.replace("/login");
+          return;
+        }
         throw new Error("Unable to load profile.");
       }
 
@@ -59,18 +65,25 @@ export default function ProfilePage() {
       setEmail(data.email);
       setError("");
     } catch {
-      setError("Unable to load your profile.");
+      setError("Unable to load your profile. Please try again.");
     } finally {
       setLoading(false);
     }
   }, [router]);
 
   useEffect(() => {
+    let cancelled = false;
+
     const timer = window.setTimeout(() => {
-      void loadProfile();
+      if (!cancelled) {
+        void loadProfile();
+      }
     }, 0);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [loadProfile]);
 
   async function saveProfile() {
@@ -78,6 +91,11 @@ export default function ProfilePage() {
 
     if (!token) {
       router.replace("/login");
+      return;
+    }
+
+    if (!fullName.trim() || !email.trim()) {
+      setError("Please enter your name and email.");
       return;
     }
 
@@ -92,8 +110,8 @@ export default function ProfilePage() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          full_name: fullName,
-          email,
+          full_name: fullName.trim(),
+          email: email.trim(),
         }),
       });
 
