@@ -4,8 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
-const API =
-  process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+const API = "";
 
 type Profile = {
   id: number;
@@ -265,6 +264,12 @@ export default function ProfilePage() {
     );
   }
 
+  const photoUrl = profile?.profile_photo
+    ? profile.profile_photo.startsWith("http")
+      ? `/profile-photos/${profile.profile_photo.split("/").pop()}`
+      : profile.profile_photo
+    : null;
+
   return (
     <main className="min-h-screen bg-slate-950 text-white px-5 py-10">
       <div className="max-w-3xl mx-auto">
@@ -301,9 +306,9 @@ export default function ProfilePage() {
           <h2 className="text-xl font-semibold mb-5">Profile Photo</h2>
 
           <div className="flex items-center gap-5 mb-5">
-            {profile?.profile_photo ? (
+            {photoUrl ? (
               <img
-                src={`${API}${profile.profile_photo}`}
+                src={photoUrl}
                 alt="Profile"
                 className="w-24 h-24 rounded-full object-cover border-2 border-cyan-500"
               />
